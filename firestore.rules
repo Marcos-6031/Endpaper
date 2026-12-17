@@ -1,0 +1,327 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'defaultCitationStyle',
+          'seededDemo',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'defaultCitationStyle',
+          'seededDemo',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() <= 254 &&
+        data.photoURL is string && data.photoURL.size() <= 1000 &&
+        data.defaultCitationStyle is string &&
+        data.defaultCitationStyle in ['apa7', 'ieee', 'mla9', 'chicago17', 'gbt7714'] &&
+        data.seededDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ReferenceGroup
+    function isValidReferenceGroup(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'description',
+          'sortOrder',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'description',
+          'sortOrder',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PaperNotes nested map
+    function isValidPaperNotes(notes) {
+      return notes is map &&
+        notes.keys().hasAll(['researchQuestion', 'methodology', 'keyFindings', 'personalNotes']) &&
+        notes.keys().hasOnly(['researchQuestion', 'methodology', 'keyFindings', 'personalNotes']) &&
+        notes.researchQuestion is string && notes.researchQuestion.size() <= 8000 &&
+        notes.methodology is string && notes.methodology.size() <= 8000 &&
+        notes.keyFindings is string && notes.keyFindings.size() <= 8000 &&
+        notes.personalNotes is string && notes.personalNotes.size() <= 8000;
+    }
+
+    // Validation Blueprint: PaperExcerpt element check (first element guard)
+    function isValidExcerptItem(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'page', 'quote', 'comment']) &&
+        item.keys().hasOnly(['id', 'page', 'quote', 'comment']) &&
+        isValidId(item.id) &&
+        item.page is string && item.page.size() <= 40 &&
+        item.quote is string && item.quote.size() <= 2000 &&
+        item.comment is string && item.comment.size() <= 1000;
+    }
+
+    // Validation Blueprint: PaperReference
+    function isValidPaperReference(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'authors',
+          'year',
+          'journal',
+          'volume',
+          'issue',
+          'pages',
+          'doi',
+          'arxivId',
+          'url',
+          'referenceType',
+          'abstract',
+          'tags',
+          'groupIds',
+          'status',
+          'starred',
+          'rating',
+          'trashed',
+          'pdfFileName',
+          'pdfUrl',
+          'citeKey',
+          'notes',
+          'excerpts',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'authors',
+          'year',
+          'journal',
+          'volume',
+          'issue',
+          'pages',
+          'doi',
+          'arxivId',
+          'url',
+          'referenceType',
+          'abstract',
+          'tags',
+          'groupIds',
+          'status',
+          'starred',
+          'rating',
+          'trashed',
+          'pdfFileName',
+          'pdfUrl',
+          'citeKey',
+          'notes',
+          'excerpts',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 500 &&
+        data.authors is list && data.authors.size() <= 50 &&
+        (data.authors.size() == 0 || (data.authors[0] is string && data.authors[0].size() <= 120)) &&
+        data.year is int && (data.year == 0 || (data.year >= 1000 && data.year <= 2100)) &&
+        data.journal is string && data.journal.size() <= 300 &&
+        data.volume is string && data.volume.size() <= 50 &&
+        data.issue is string && data.issue.size() <= 50 &&
+        data.pages is string && data.pages.size() <= 50 &&
+        data.doi is string && data.doi.size() <= 200 &&
+        data.arxivId is string && data.arxivId.size() <= 100 &&
+        data.url is string && data.url.size() <= 1000 &&
+        data.referenceType is string &&
+        data.referenceType in ['journal', 'conference', 'preprint', 'thesis', 'book', 'report'] &&
+        data.abstract is string && data.abstract.size() <= 15000 &&
+        data.tags is list && data.tags.size() <= 20 &&
+        (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 60)) &&
+        data.groupIds is list && data.groupIds.size() <= 20 &&
+        (data.groupIds.size() == 0 || isValidId(data.groupIds[0])) &&
+        data.status is string && data.status in ['unread', 'reading', 'read'] &&
+        data.starred is bool &&
+        data.rating is int && data.rating >= 0 && data.rating <= 5 &&
+        data.trashed is bool &&
+        data.pdfFileName is string && data.pdfFileName.size() <= 260 &&
+        data.pdfUrl is string && data.pdfUrl.size() <= 1000 &&
+        data.citeKey is string && data.citeKey.size() <= 120 &&
+        isValidPaperNotes(data.notes) &&
+        data.excerpts is list && data.excerpts.size() <= 30 &&
+        (data.excerpts.size() == 0 || isValidExcerptItem(data.excerpts[0])) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Private Researcher Profile (PII isolated strictly to owner)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().seededDemo == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Update researcher preferences
+          incoming().diff(existing()).affectedKeys().hasOnly(['defaultCitationStyle', 'displayName', 'photoURL', 'updatedAt']) ||
+          // Action: Mark starter library seeded (one-way terminal flag)
+          (
+            existing().seededDemo == false &&
+            incoming().seededDemo == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['seededDemo', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // Custom Reference Groups subcollection
+      match /groups/{groupId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(groupId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+        allow list: if isOwner(userId) &&
+          resource.data.ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(groupId) &&
+          isValidReferenceGroup(incoming()) &&
+          incoming().ownerId == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId);
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(groupId) &&
+          isValidReferenceGroup(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'sortOrder', 'updatedAt']) &&
+          hasValidParentUser(userId);
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(groupId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+      }
+
+      // Academic Paper References subcollection
+      match /papers/{paperId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(paperId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+        allow list: if isOwner(userId) &&
+          resource.data.ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(paperId) &&
+          isValidPaperReference(incoming()) &&
+          incoming().ownerId == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId);
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(paperId) &&
+          isValidPaperReference(incoming()) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId) && (
+            // Action: Update bibliographic metadata & PDF attachment reference
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'authors', 'year', 'journal', 'volume', 'issue', 'pages',
+              'doi', 'arxivId', 'url', 'referenceType', 'abstract',
+              'pdfFileName', 'pdfUrl', 'citeKey', 'updatedAt'
+            ]) ||
+            // Action: Organize tags & custom group memberships
+            incoming().diff(existing()).affectedKeys().hasOnly(['tags', 'groupIds', 'updatedAt']) ||
+            // Action: Update reading workflow (status, star, rating)
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'starred', 'rating', 'updatedAt']) ||
+            // Action: Update structured reading notes & key excerpts
+            incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'excerpts', 'updatedAt']) ||
+            // Action: Soft-delete or restore from trash
+            incoming().diff(existing()).affectedKeys().hasOnly(['trashed', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(paperId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+      }
+    }
+  }
+}

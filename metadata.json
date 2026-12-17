@@ -1,0 +1,6 @@
+{
+  "name": "文獻閣 FolioNote — 學術論文數位圖書館",
+  "description": "類 EndNote 學術文獻與論文期刊管理數位圖書館，支援 DOI 與線上期刊擷取、PDF 收藏閱讀、BibTeX/RIS 匯入匯出、多樣式引用格式與雲端書庫同步。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

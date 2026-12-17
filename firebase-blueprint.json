@@ -1,0 +1,288 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated researcher profile and library preferences isolated per user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Display name of the researcher."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 0,
+          "maxLength": 254,
+          "description": "Verified account email address."
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional profile avatar URL."
+        },
+        "defaultCitationStyle": {
+          "type": "string",
+          "enum": ["apa7", "ieee", "mla9", "chicago17", "gbt7714"],
+          "description": "Preferred default bibliography citation format."
+        },
+        "seededDemo": {
+          "type": "boolean",
+          "description": "Whether starter sample papers were imported once."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "defaultCitationStyle", "seededDemo", "createdAt", "updatedAt"]
+    },
+    "ReferenceGroup": {
+      "title": "ReferenceGroup",
+      "description": "Custom research folder or group for organizing papers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Folder display name."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional folder description or research topic note."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Ordering weight in the sidebar."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when group was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when group was last updated."
+        }
+      },
+      "required": ["ownerId", "name", "description", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "PaperReference": {
+      "title": "PaperReference",
+      "description": "Academic paper, journal article, conference proceeding, or thesis reference record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Full title of the publication."
+        },
+        "authors": {
+          "type": "array",
+          "description": "Ordered list of author names (max 50 items)."
+        },
+        "year": {
+          "type": "number",
+          "description": "Publication year (0 if unknown, or 1000..2100)."
+        },
+        "journal": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Journal, conference proceedings, publisher, or institution name."
+        },
+        "volume": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 50,
+          "description": "Journal volume number."
+        },
+        "issue": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 50,
+          "description": "Journal issue number."
+        },
+        "pages": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 50,
+          "description": "Page range (e.g., 102-118)."
+        },
+        "doi": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Digital Object Identifier."
+        },
+        "arxivId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "arXiv preprint identifier."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Canonical publisher or paper landing URL."
+        },
+        "referenceType": {
+          "type": "string",
+          "enum": ["journal", "conference", "preprint", "thesis", "book", "report"],
+          "description": "Academic publication type."
+        },
+        "abstract": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 15000,
+          "description": "Paper abstract text."
+        },
+        "tags": {
+          "type": "array",
+          "description": "User-defined keyword tags (max 20 items)."
+        },
+        "groupIds": {
+          "type": "array",
+          "description": "Assigned custom group IDs (max 20 items)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unread", "reading", "read"],
+          "description": "Reading workflow status."
+        },
+        "starred": {
+          "type": "boolean",
+          "description": "Whether the paper is starred/pinned."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Personal importance rating from 0 to 5."
+        },
+        "trashed": {
+          "type": "boolean",
+          "description": "Soft-delete trash state."
+        },
+        "pdfFileName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 260,
+          "description": "Attached local PDF filename stored in browser IndexedDB."
+        },
+        "pdfUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional external open-access PDF URL."
+        },
+        "citeKey": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "BibTeX citation key (e.g., vaswani2017attention)."
+        },
+        "notes": {
+          "type": "object",
+          "description": "Structured research reading notes map."
+        },
+        "excerpts": {
+          "type": "array",
+          "description": "Saved key quotes and page annotations (max 30 items)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when paper was added."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when paper was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "authors",
+        "year",
+        "journal",
+        "volume",
+        "issue",
+        "pages",
+        "doi",
+        "arxivId",
+        "url",
+        "referenceType",
+        "abstract",
+        "tags",
+        "groupIds",
+        "status",
+        "starred",
+        "rating",
+        "trashed",
+        "pdfFileName",
+        "pdfUrl",
+        "citeKey",
+        "notes",
+        "excerpts",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private researcher profile and preferences document owned strictly by userId."
+    },
+    "/users/{userId}/groups/{groupId}": {
+      "schema": {
+        "$ref": "#/entities/ReferenceGroup"
+      },
+      "description": "User-owned custom reference folders for organizing papers."
+    },
+    "/users/{userId}/papers/{paperId}": {
+      "schema": {
+        "$ref": "#/entities/PaperReference"
+      },
+      "description": "User-owned academic paper and journal bibliography records."
+    }
+  }
+}
