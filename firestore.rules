@@ -119,6 +119,16 @@ service cloud.firestore {
         item.comment is string && item.comment.size() <= 1000;
     }
 
+    // Validation Blueprint: PaperTranslation nested map
+    function isValidPaperTranslation(tr) {
+      return tr is map &&
+        tr.keys().hasAll(['titleZh', 'abstractZh', 'fullTextZh']) &&
+        tr.keys().hasOnly(['titleZh', 'abstractZh', 'fullTextZh']) &&
+        tr.titleZh is string && tr.titleZh.size() <= 600 &&
+        tr.abstractZh is string && tr.abstractZh.size() <= 20000 &&
+        tr.fullTextZh is string && tr.fullTextZh.size() <= 60000;
+    }
+
     // Validation Blueprint: PaperReference
     function isValidPaperReference(data) {
       return data.keys().hasAll([
@@ -174,6 +184,7 @@ service cloud.firestore {
           'citeKey',
           'notes',
           'excerpts',
+          'translation',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -207,6 +218,7 @@ service cloud.firestore {
         isValidPaperNotes(data.notes) &&
         data.excerpts is list && data.excerpts.size() <= 30 &&
         (data.excerpts.size() == 0 || isValidExcerptItem(data.excerpts[0])) &&
+        (!('translation' in data) || isValidPaperTranslation(data.translation)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -313,6 +325,8 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'starred', 'rating', 'updatedAt']) ||
             // Action: Update structured reading notes & key excerpts
             incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'excerpts', 'updatedAt']) ||
+            // Action: Save Traditional Chinese translation
+            incoming().diff(existing()).affectedKeys().hasOnly(['translation', 'updatedAt']) ||
             // Action: Soft-delete or restore from trash
             incoming().diff(existing()).affectedKeys().hasOnly(['trashed', 'updatedAt'])
           );

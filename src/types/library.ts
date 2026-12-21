@@ -16,6 +16,12 @@ export interface PaperExcerpt {
   comment: string;
 }
 
+export interface PaperTranslation {
+  titleZh: string;
+  abstractZh: string;
+  fullTextZh: string;
+}
+
 export interface PaperReference {
   id: string;
   ownerId: string;
@@ -42,6 +48,7 @@ export interface PaperReference {
   citeKey: string;
   notes: PaperNotes;
   excerpts: PaperExcerpt[];
+  translation: PaperTranslation;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -100,6 +107,9 @@ export const SCHEMA_LIMITS = {
   EXCERPT_PAGE_MAX: 40,
   EXCERPT_QUOTE_MAX: 2000,
   EXCERPT_COMMENT_MAX: 1000,
+  TRANSLATED_TITLE_MAX: 600,
+  TRANSLATED_ABSTRACT_MAX: 20000,
+  TRANSLATED_FULLTEXT_MAX: 60000,
 } as const;
 
 export const REFERENCE_TYPE_LABELS: Record<ReferenceType, string> = {
@@ -190,6 +200,11 @@ export function createEmptyPaperDraft(overrides: Partial<PaperDraft> = {}): Pape
       personalNotes: '',
     },
     excerpts: [],
+    translation: {
+      titleZh: '',
+      abstractZh: '',
+      fullTextZh: '',
+    },
     ...overrides,
   };
 }
@@ -281,6 +296,11 @@ export function sanitizePaperDraft(input: Partial<PaperDraft>): PaperDraft {
     citeKey,
     notes,
     excerpts,
+    translation: {
+      titleZh: clampStr(input.translation?.titleZh, SCHEMA_LIMITS.TRANSLATED_TITLE_MAX),
+      abstractZh: clampStr(input.translation?.abstractZh, SCHEMA_LIMITS.TRANSLATED_ABSTRACT_MAX),
+      fullTextZh: clampStr(input.translation?.fullTextZh, SCHEMA_LIMITS.TRANSLATED_FULLTEXT_MAX),
+    },
   };
 }
 

@@ -224,6 +224,10 @@
           "type": "array",
           "description": "Saved key quotes and page annotations (max 30 items)."
         },
+        "translation": {
+          "type": "object",
+          "description": "Optional saved Traditional Chinese translation map (titleZh, abstractZh, fullTextZh)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

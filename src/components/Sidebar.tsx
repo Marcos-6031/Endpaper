@@ -42,6 +42,7 @@ interface SidebarProps {
   onRenameGroup: (groupId: string, name: string, description?: string) => Promise<void>;
   onDeleteGroup: (groupId: string) => Promise<void>;
   user: User | null;
+  cloudAvailable: boolean;
   authBusy: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -59,6 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onRenameGroup,
   onDeleteGroup,
   user,
+  cloudAvailable,
   authBusy,
   onSignIn,
   onSignOut,
@@ -495,7 +497,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <LogOut className="w-4 h-4" />
             </button>
           </div>
-        ) : (
+        ) : cloudAvailable ? (
           <div className="space-y-2">
             <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed">
               目前為本機瀏覽模式。登入 Google 即可將文獻與筆記同步至雲端資料庫。
@@ -509,6 +511,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <LogIn className="w-3.5 h-3.5 shrink-0" />
               <span>{authBusy ? '登入中...' : '登入 Google 同步雲端'}</span>
             </button>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <div className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
+              本機書庫模式
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed">
+              書目、筆記與 PDF 皆已安全保存於此瀏覽器，隨時可匯出 .bib / .ris 備份。
+            </p>
           </div>
         )}
       </div>

@@ -1,7 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, FileText, PanelRightClose, PanelRightOpen, Save, X } from 'lucide-react';
+import {
+  ExternalLink,
+  FileText,
+  Languages,
+  PanelRightClose,
+  PanelRightOpen,
+  Save,
+  X,
+} from 'lucide-react';
 import { PaperDraft, PaperReference } from '../types/library';
 import { getPdfRecord } from '../utils/pdfStorage';
+import { TranslationPanel } from './TranslationPanel';
 
 interface PdfViewerModalProps {
   paper: PaperReference | null;
@@ -17,8 +26,10 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   onNotify,
 }) => {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [hasLocalPdf, setHasLocalPdf] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(true);
-  const [showNotes, setShowNotes] = useState(true);
+  const [showSidePane, setShowSidePane] = useState(true);
+  const [sideTab, setSideTab] = useState<'translate' | 'notes'>('translate');
   const [quickNote, setQuickNote] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -35,8 +46,10 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       if (record?.blob) {
         activeUrl = URL.createObjectURL(record.blob);
         setBlobUrl(activeUrl);
+        setHasLocalPdf(true);
       } else {
         setBlobUrl(null);
+        setHasLocalPdf(false);
       }
       setLoadingPdf(false);
     };
@@ -98,15 +111,15 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             )}
             <button
               type="button"
-              onClick={() => setShowNotes((v) => !v)}
+              onClick={() => setShowSidePane((v) => !v)}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800 whitespace-nowrap"
             >
-              {showNotes ? (
+              {showSidePane ? (
                 <PanelRightClose className="w-3.5 h-3.5" />
               ) : (
                 <PanelRightOpen className="w-3.5 h-3.5" />
               )}
-              <span>{showNotes ? '隱藏筆記欄' : '開啟筆記欄'}</span>
+              <span>{showSidePane ? '收合輔助欄' : '開啟翻譯與筆記'}</span>
             </button>
             <button
               type="button"
@@ -119,7 +132,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           </div>
         </div>
 
-        {/* Split PDF Viewport + Side Note Pane */}
+        {/* Split PDF Viewport + Side Translation / Notes Pane */}
         <div className="flex-1 min-h-0 flex">
           <div className="flex-1 bg-slate-100 dark:bg-[#0B0E14] relative">
             {loadingPdf ? (
@@ -145,28 +158,75 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             )}
           </div>
 
-          {showNotes && (
-            <div className="w-80 lg:w-96 border-l border-slate-200 dark:border-zinc-800 bg-[#F8F9FA] dark:bg-[#11141C] flex flex-col p-4 shrink-0">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
-                  閱讀筆記（個人評註）
-                </span>
+          {showSidePane && (
+            <div className="w-80 lg:w-[420px] border-l border-slate-200 dark:border-zinc-800 bg-[#F8F9FA] dark:bg-[#11141C] flex flex-col shrink-0">
+              {/* Side Pane Switcher */}
+              <div className="px-4 h-11 border-b border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#141821] flex items-center gap-5 shrink-0">
                 <button
                   type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveQuickNote()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#1E3A8A] text-white rounded hover:bg-[#1E40AF] whitespace-nowrap"
+                  onClick={() => setSideTab('translate')}
+                  className={`relative h-full inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${
+                    sideTab === 'translate'
+                      ? 'text-[#1E3A8A] dark:text-[#93C5FD]'
+                      : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
+                  }`}
                 >
-                  <Save className="w-3 h-3" />
-                  <span>{saving ? '儲存中' : '儲存'}</span>
+                  <Languages className="w-3.5 h-3.5" />
+                  <span>繁中翻譯對照</span>
+                  {sideTab === 'translate' && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#1E3A8A] dark:bg-[#60A5FA]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSideTab('notes')}
+                  className={`relative h-full inline-flex items-center text-xs font-semibold whitespace-nowrap ${
+                    sideTab === 'notes'
+                      ? 'text-[#1E3A8A] dark:text-[#93C5FD]'
+                      : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  <span>閱讀隨筆</span>
+                  {sideTab === 'notes' && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#1E3A8A] dark:bg-[#60A5FA]" />
+                  )}
                 </button>
               </div>
-              <textarea
-                value={quickNote}
-                onChange={(e) => setQuickNote(e.target.value)}
-                placeholder="邊閱讀論文邊記錄重點公式、實驗設計缺陷、或準備引用的段落..."
-                className="flex-1 w-full p-3 text-xs leading-relaxed bg-white dark:bg-[#141821] border border-slate-200 dark:border-zinc-800 rounded-md text-slate-800 dark:text-zinc-200 resize-none focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/30"
-              />
+
+              {sideTab === 'translate' ? (
+                <div className="flex-1 overflow-y-auto p-4">
+                  <TranslationPanel
+                    paper={paper}
+                    hasLocalPdf={hasLocalPdf}
+                    onUpdatePaper={onUpdatePaper}
+                    onNotify={onNotify}
+                    compact
+                  />
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
+                      閱讀筆記（個人評註）
+                    </span>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveQuickNote()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#1E3A8A] text-white rounded hover:bg-[#1E40AF] whitespace-nowrap"
+                    >
+                      <Save className="w-3 h-3" />
+                      <span>{saving ? '儲存中' : '儲存'}</span>
+                    </button>
+                  </div>
+                  <textarea
+                    value={quickNote}
+                    onChange={(e) => setQuickNote(e.target.value)}
+                    placeholder="邊閱讀論文邊記錄重點公式、實驗設計缺陷、或準備引用的段落..."
+                    className="flex-1 w-full p-3 text-xs leading-relaxed bg-white dark:bg-[#141821] border border-slate-200 dark:border-zinc-800 rounded-md text-slate-800 dark:text-zinc-200 resize-none focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/30"
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

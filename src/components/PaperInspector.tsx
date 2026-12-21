@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileText,
   Folder,
+  Languages,
   Pencil,
   Plus,
   RefreshCw,
@@ -35,6 +36,7 @@ import { formatCitation, formatInTextCitation } from '../utils/citationFormatter
 import { exportToBibTeX, exportToRIS, triggerTextDownload } from '../utils/bibtexRisParser';
 import { lookupByDoi } from '../utils/academicLookup';
 import { savePdfBlob } from '../utils/pdfStorage';
+import { TranslationPanel } from './TranslationPanel';
 
 interface PaperInspectorProps {
   paper: PaperReference | null;
@@ -45,12 +47,13 @@ interface PaperInspectorProps {
   onUpdatePaper: (paperId: string, patch: Partial<PaperDraft>) => Promise<void>;
   onDeletePermanently: (paperId: string) => Promise<void>;
   onOpenPdf: (paper: PaperReference) => void;
+  onOpenTranslator: (paper: PaperReference) => void;
   onPdfAttached: () => void;
   onNotify: (msg: string) => void;
   onCloseMobile?: () => void;
 }
 
-type InspectorTab = 'metadata' | 'citation' | 'notes';
+type InspectorTab = 'metadata' | 'citation' | 'notes' | 'translate';
 
 export const PaperInspector: React.FC<PaperInspectorProps> = ({
   paper,
@@ -61,6 +64,7 @@ export const PaperInspector: React.FC<PaperInspectorProps> = ({
   onUpdatePaper,
   onDeletePermanently,
   onOpenPdf,
+  onOpenTranslator,
   onPdfAttached,
   onNotify,
   onCloseMobile,
@@ -299,10 +303,11 @@ export const PaperInspector: React.FC<PaperInspectorProps> = ({
     <aside className="w-full lg:w-[400px] xl:w-[430px] shrink-0 h-full flex flex-col bg-[#F8F9FA] dark:bg-[#11141C] border-l border-slate-200 dark:border-zinc-800">
       {/* Inspector Top Tabs */}
       <div className="h-14 px-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-[#141821]">
-        <div className="flex items-center gap-5 h-full">
+        <div className="flex items-center gap-4 h-full overflow-x-auto">
           {(
             [
               ['metadata', '書目資訊'],
+              ['translate', '繁中翻譯'],
               ['citation', '引用格式'],
               ['notes', '閱讀筆記'],
             ] as const
@@ -428,6 +433,15 @@ export const PaperInspector: React.FC<PaperInspectorProps> = ({
                 <span>更換 PDF</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => onOpenTranslator(paper)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#1E3A8A] dark:text-[#93C5FD] bg-[#1E3A8A]/[0.08] dark:bg-[#60A5FA]/15 rounded-md hover:bg-[#1E3A8A]/15 dark:hover:bg-[#60A5FA]/25 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              <span>開啟繁中翻譯室</span>
+            </button>
 
             {(paper.doi || paper.url) && (
               <a
@@ -898,7 +912,17 @@ export const PaperInspector: React.FC<PaperInspectorProps> = ({
           </div>
         )}
 
-        {/* TAB 2: CITATION FORMATTER & EXPORT */}
+        {/* TAB 2: TRADITIONAL CHINESE TRANSLATION */}
+        {activeTab === 'translate' && (
+          <TranslationPanel
+            paper={paper}
+            hasLocalPdf={hasLocalPdf}
+            onUpdatePaper={onUpdatePaper}
+            onNotify={onNotify}
+          />
+        )}
+
+        {/* TAB 3: CITATION FORMATTER & EXPORT */}
         {activeTab === 'citation' && (
           <div className="space-y-5">
             <div>

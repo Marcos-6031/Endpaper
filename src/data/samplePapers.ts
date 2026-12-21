@@ -78,6 +78,11 @@ export const STARTER_PAPERS: StarterPaperSeed[] = [
           comment: '定義自注意力機制的簡潔原文句型，適合引言段參考。',
         },
       ],
+      translation: {
+        titleZh: '',
+        abstractZh: '',
+        fullTextZh: '',
+      },
     },
   },
   {
@@ -120,6 +125,11 @@ export const STARTER_PAPERS: StarterPaperSeed[] = [
         personalNotes: '可借鏡其幾何等變性設計與循環迭代精修（Recycling）策略。',
       },
       excerpts: [],
+      translation: {
+        titleZh: '',
+        abstractZh: '',
+        fullTextZh: '',
+      },
     },
   },
   {
@@ -154,6 +164,11 @@ export const STARTER_PAPERS: StarterPaperSeed[] = [
         personalNotes: '對比實驗章節可作為梯度流穩定性的基礎引用。',
       },
       excerpts: [],
+      translation: {
+        titleZh: '',
+        abstractZh: '',
+        fullTextZh: '',
+      },
     },
   },
   {
@@ -188,6 +203,11 @@ export const STARTER_PAPERS: StarterPaperSeed[] = [
         personalNotes: '適合用於論文緒論段界定「表徵學習」概念。',
       },
       excerpts: [],
+      translation: {
+        titleZh: '',
+        abstractZh: '',
+        fullTextZh: '',
+      },
     },
   },
   {
@@ -222,6 +242,11 @@ export const STARTER_PAPERS: StarterPaperSeed[] = [
         personalNotes: '待精讀第 3 節機率權重函數之數學性質。',
       },
       excerpts: [],
+      translation: {
+        titleZh: '',
+        abstractZh: '',
+        fullTextZh: '',
+      },
     },
   },
 ];

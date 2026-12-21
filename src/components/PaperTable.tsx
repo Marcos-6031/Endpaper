@@ -7,6 +7,7 @@ import {
   Download,
   FileText,
   FolderInput,
+  Languages,
   Plus,
   RotateCcw,
   Star,
@@ -46,6 +47,7 @@ interface PaperTableProps {
   onClearChecked: () => void;
   onToggleStar: (paper: PaperReference) => void;
   onOpenPdf: (paper: PaperReference) => void;
+  onOpenTranslator: (paper: PaperReference) => void;
   onBatchAssignGroup: (paperIds: string[], groupId: string) => Promise<void>;
   onBatchTrash: (paperIds: string[], trashed: boolean) => Promise<void>;
   onBatchDeletePermanently: (paperIds: string[]) => Promise<void>;
@@ -75,6 +77,7 @@ export const PaperTable: React.FC<PaperTableProps> = ({
   onClearChecked,
   onToggleStar,
   onOpenPdf,
+  onOpenTranslator,
   onBatchAssignGroup,
   onBatchTrash,
   onBatchDeletePermanently,
@@ -359,8 +362,8 @@ export const PaperTable: React.FC<PaperTableProps> = ({
                     className="rounded border-slate-300 dark:border-zinc-600 accent-[#1E3A8A] cursor-pointer"
                   />
                 </th>
-                <th className="w-12 px-1 py-2.5 text-center" aria-label="附件與星號">
-                  檔案
+                <th className="w-16 px-1 py-2.5 text-center" aria-label="收藏、附件與翻譯">
+                  工具
                 </th>
                 <th className="px-3 py-2.5 w-[20%] min-w-[140px]">
                   <button
@@ -467,6 +470,21 @@ export const PaperTable: React.FC<PaperTableProps> = ({
                         ) : (
                           <span className="w-4 h-4 inline-block" aria-hidden="true" />
                         )}
+                        <button
+                          type="button"
+                          onClick={() => onOpenTranslator(paper)}
+                          title="將此論文翻譯為繁體中文"
+                          aria-label={`將 ${paper.title} 翻譯為繁體中文`}
+                          className={`p-0.5 rounded transition-colors ${
+                            paper.translation?.titleZh ||
+                            paper.translation?.abstractZh ||
+                            paper.translation?.fullTextZh
+                              ? 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10'
+                              : 'text-slate-400 dark:text-zinc-500 hover:text-[#1E3A8A] dark:hover:text-[#60A5FA] hover:bg-[#1E3A8A]/10'
+                          }`}
+                        >
+                          <Languages className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </td>
 

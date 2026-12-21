@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CopyCheck,
   Download,
+  Languages,
   Menu,
   Plus,
   Search,
@@ -14,6 +15,7 @@ import { PaperInspector } from './components/PaperInspector';
 import { ImportModal } from './components/ImportModal';
 import { PdfViewerModal } from './components/PdfViewerModal';
 import { DuplicatesModal } from './components/DuplicatesModal';
+import { PaperTranslatorModal } from './components/PaperTranslatorModal';
 import { useLibraryData } from './hooks/useLibraryData';
 import {
   ALLOWED_REFERENCE_TYPES,
@@ -39,6 +41,7 @@ const THEME_STORAGE_KEY = 'folionote_theme_v1';
 
 function WorkspaceApp() {
   const {
+    cloudAvailable,
     user,
     authBusy,
     profile,
@@ -100,8 +103,9 @@ function WorkspaceApp() {
 
   const [importOpen, setImportOpen] = useState(false);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [translatorOpen, setTranslatorOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [pdfViewerPaper, setPdfViewerPaper] = useState<PaperReference | null>(null);
+  const [pdfViewerPaperId, setPdfViewerPaperId] = useState<string | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -202,6 +206,11 @@ function WorkspaceApp() {
   const selectedPaper = useMemo(
     () => papers.find((p) => p.id === selectedPaperId) || null,
     [papers, selectedPaperId],
+  );
+
+  const pdfViewerPaper = useMemo(
+    () => papers.find((p) => p.id === pdfViewerPaperId) || null,
+    [papers, pdfViewerPaperId],
   );
 
   const viewBreadcrumbTitle = useMemo(() => {
@@ -363,6 +372,7 @@ function WorkspaceApp() {
           onRenameGroup={renameGroup}
           onDeleteGroup={deleteGroup}
           user={user}
+          cloudAvailable={cloudAvailable}
           authBusy={authBusy}
           onSignIn={() => void handleSignIn()}
           onSignOut={() => void handleSignOut()}
@@ -387,6 +397,7 @@ function WorkspaceApp() {
               onRenameGroup={renameGroup}
               onDeleteGroup={deleteGroup}
               user={user}
+              cloudAvailable={cloudAvailable}
               authBusy={authBusy}
               onSignIn={() => void handleSignIn()}
               onSignOut={() => void handleSignOut()}
@@ -526,6 +537,15 @@ function WorkspaceApp() {
 
             <button
               type="button"
+              onClick={() => setTranslatorOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A8A] dark:text-[#93C5FD] bg-[#1E3A8A]/[0.08] dark:bg-[#60A5FA]/15 border border-[#1E3A8A]/20 dark:border-[#60A5FA]/30 rounded-md hover:bg-[#1E3A8A]/15 dark:hover:bg-[#60A5FA]/25 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              <span>繁中翻譯</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setImportOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-[#1E3A8A] text-white rounded-md hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0"
             >
@@ -580,7 +600,11 @@ function WorkspaceApp() {
             onToggleCheckAll={handleToggleCheckAll}
             onClearChecked={() => setCheckedIds(new Set())}
             onToggleStar={(p) => void updatePaper(p.id, { starred: !p.starred })}
-            onOpenPdf={(p) => setPdfViewerPaper(p)}
+            onOpenPdf={(p) => setPdfViewerPaperId(p.id)}
+            onOpenTranslator={(p) => {
+              setSelectedPaperId(p.id);
+              setTranslatorOpen(true);
+            }}
             onBatchAssignGroup={handleBatchAssignGroup}
             onBatchTrash={handleBatchTrash}
             onBatchDeletePermanently={handleBatchDeletePermanently}
@@ -600,7 +624,11 @@ function WorkspaceApp() {
               onCitationStyleChange={handleCitationStyleChange}
               onUpdatePaper={updatePaper}
               onDeletePermanently={deletePaperPermanently}
-              onOpenPdf={(p) => setPdfViewerPaper(p)}
+              onOpenPdf={(p) => setPdfViewerPaperId(p.id)}
+              onOpenTranslator={(p) => {
+                setSelectedPaperId(p.id);
+                setTranslatorOpen(true);
+              }}
               onPdfAttached={() => void refreshStoredPdfIds()}
               onNotify={notify}
             />
@@ -624,7 +652,11 @@ function WorkspaceApp() {
               onCitationStyleChange={handleCitationStyleChange}
               onUpdatePaper={updatePaper}
               onDeletePermanently={deletePaperPermanently}
-              onOpenPdf={(p) => setPdfViewerPaper(p)}
+              onOpenPdf={(p) => setPdfViewerPaperId(p.id)}
+              onOpenTranslator={(p) => {
+                setSelectedPaperId(p.id);
+                setTranslatorOpen(true);
+              }}
               onPdfAttached={() => void refreshStoredPdfIds()}
               onNotify={notify}
               onCloseMobile={() => setMobileInspectorOpen(false)}
@@ -651,7 +683,15 @@ function WorkspaceApp() {
 
       <PdfViewerModal
         paper={pdfViewerPaper}
-        onClose={() => setPdfViewerPaper(null)}
+        onClose={() => setPdfViewerPaperId(null)}
+        onUpdatePaper={updatePaper}
+        onNotify={notify}
+      />
+
+      <PaperTranslatorModal
+        open={translatorOpen}
+        paper={selectedPaper}
+        onClose={() => setTranslatorOpen(false)}
         onUpdatePaper={updatePaper}
         onNotify={notify}
       />

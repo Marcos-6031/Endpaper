@@ -15,7 +15,15 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType, signInWithGoogle, signOutAccount } from '../firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isFirebaseConfigured,
+  OperationType,
+  signInWithGoogle,
+  signOutAccount,
+} from '../firebase';
 import {
   CitationStyle,
   generateSafeDocId,
@@ -123,6 +131,10 @@ export function useLibraryData() {
 
   // Listen to Firebase Auth state
   useEffect(() => {
+    if (!auth) {
+      setAuthReady(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setAuthReady(true);
@@ -136,6 +148,9 @@ export function useLibraryData() {
 
   // Ensure /users/{uid} exists before querying subcollections (Master Gate invariant)
   const ensureUserProfile = useCallback(async (u: User): Promise<UserProfile> => {
+    if (!db) {
+      throw new Error('Firebase Firestore 尚未初始化');
+    }
     const userPath = `users/${u.uid}`;
     const userRef = doc(db, 'users', u.uid);
     try {
@@ -175,7 +190,7 @@ export function useLibraryData() {
   useEffect(() => {
     if (!authReady) return;
 
-    if (!user) {
+    if (!user || !db) {
       const local = loadLocalLibrary();
       setGroups(local.groups);
       setPapers(local.papers);
@@ -184,6 +199,7 @@ export function useLibraryData() {
       return;
     }
 
+    const activeDb = db;
     let cancelled = false;
     let unsubGroups: (() => void) | null = null;
     let unsubPapers: (() => void) | null = null;
@@ -204,13 +220,13 @@ export function useLibraryData() {
         const papersPath = `users/${user.uid}/papers`;
 
         const groupsQ = query(
-          collection(db, groupsPath),
+          collection(activeDb, groupsPath),
           where('ownerId', '==', user.uid),
           limit(100),
         );
 
         const papersQ = query(
-          collection(db, papersPath),
+          collection(activeDb, papersPath),
           where('ownerId', '==', user.uid),
           limit(250),
         );
@@ -311,7 +327,7 @@ export function useLibraryData() {
       const id = preferredId && SCHEMA_LIMITS.ID_PATTERN.test(preferredId) ? preferredId : generateSafeDocId('ref');
       const now = Date.now();
 
-      if (!user) {
+      if (!user || !db) {
         const created: PaperReference = {
           id,
           ownerId: 'local_guest',
@@ -354,7 +370,7 @@ export function useLibraryData() {
       if (drafts.length === 0) return [];
       const now = Date.now();
 
-      if (!user) {
+      if (!user || !db) {
         const createdList: PaperReference[] = drafts.map((d, idx) => ({
           id: generateSafeDocId(`ref${idx}`),
           ownerId: 'local_guest',
@@ -408,7 +424,7 @@ export function useLibraryData() {
 
       const merged = sanitizePaperDraft({ ...existing, ...patch });
 
-      if (!user) {
+      if (!user || !db) {
         setPapers((prev) => {
           const next = prev.map((p) =>
             p.id === paperId ? { ...p, ...merged, updatedAtMs: Date.now() } : p,
@@ -444,7 +460,7 @@ export function useLibraryData() {
       await deletePdfBlob(paperId);
       void refreshStoredPdfIds();
 
-      if (!user) {
+      if (!user || !db) {
         setPapers((prev) => {
           const next = prev.filter((p) => p.id !== paperId);
           persistLocal(groups, next);
@@ -469,7 +485,7 @@ export function useLibraryData() {
       const id = generateSafeDocId('grp');
       const now = Date.now();
 
-      if (!user) {
+      if (!user || !db) {
         const created: ReferenceGroup = {
           id,
           ownerId: 'local_guest',
@@ -513,7 +529,7 @@ export function useLibraryData() {
       if (!existing) return;
       const sanitized = sanitizeGroupPayload(name, description, existing.sortOrder);
 
-      if (!user) {
+      if (!user || !db) {
         setGroups((prev) => {
           const next = prev.map((g) =>
             g.id === groupId ? { ...g, ...sanitized, updatedAtMs: Date.now() } : g,
@@ -541,7 +557,7 @@ export function useLibraryData() {
 
   const deleteGroup = useCallback(
     async (groupId: string): Promise<void> => {
-      if (!user) {
+      if (!user || !db) {
         const nextGroups = groups.filter((g) => g.id !== groupId);
         const nextPapers = papers.map((p) =>
           p.groupIds.includes(groupId)
@@ -556,12 +572,13 @@ export function useLibraryData() {
 
       const groupPath = `users/${user.uid}/groups/${groupId}`;
       try {
-        const batch = writeBatch(db);
-        batch.delete(doc(db, 'users', user.uid, 'groups', groupId));
+        const activeDb = db;
+        const batch = writeBatch(activeDb);
+        batch.delete(doc(activeDb, 'users', user.uid, 'groups', groupId));
         papers
           .filter((p) => p.groupIds.includes(groupId))
           .forEach((p) => {
-            batch.update(doc(db, 'users', user.uid, 'papers', p.id), {
+            batch.update(doc(activeDb, 'users', user.uid, 'papers', p.id), {
               groupIds: p.groupIds.filter((id) => id !== groupId),
               updatedAt: serverTimestamp(),
             });
@@ -575,16 +592,17 @@ export function useLibraryData() {
   );
 
   const seedStarterLibraryInCloud = useCallback(async () => {
-    if (!user) return;
+    if (!user || !db) return;
+    const activeDb = db;
     const basePath = `users/${user.uid}`;
     try {
-      const batch = writeBatch(db);
+      const batch = writeBatch(activeDb);
       const groupIdMap: Record<string, string> = {};
       STARTER_GROUPS.forEach((g, idx) => {
         const id = generateSafeDocId(`grp${idx}`);
         groupIdMap[g.key] = id;
         const sanitized = sanitizeGroupPayload(g.name, g.description, idx);
-        batch.set(doc(db, 'users', user.uid, 'groups', id), {
+        batch.set(doc(activeDb, 'users', user.uid, 'groups', id), {
           ownerId: user.uid,
           ...sanitized,
           createdAt: serverTimestamp(),
@@ -598,7 +616,7 @@ export function useLibraryData() {
           ...s.draft,
           groupIds: s.groupKeys.map((k) => groupIdMap[k]).filter(Boolean),
         });
-        batch.set(doc(db, 'users', user.uid, 'papers', id), {
+        batch.set(doc(activeDb, 'users', user.uid, 'papers', id), {
           ownerId: user.uid,
           ...sanitized,
           createdAt: serverTimestamp(),
@@ -606,7 +624,7 @@ export function useLibraryData() {
         });
       });
 
-      batch.update(doc(db, 'users', user.uid), {
+      batch.update(doc(activeDb, 'users', user.uid), {
         seededDemo: true,
         updatedAt: serverTimestamp(),
       });
@@ -619,7 +637,7 @@ export function useLibraryData() {
 
   const updateCitationPreference = useCallback(
     async (style: CitationStyle) => {
-      if (!user) return;
+      if (!user || !db) return;
       const userPath = `users/${user.uid}`;
       try {
         await updateDoc(doc(db, 'users', user.uid), {
@@ -659,6 +677,7 @@ export function useLibraryData() {
   }, []);
 
   return {
+    cloudAvailable: isFirebaseConfigured,
     user,
     authReady,
     authBusy,
