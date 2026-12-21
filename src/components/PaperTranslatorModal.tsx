@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   FileText,
   Languages,
   Loader2,
@@ -14,9 +15,13 @@ import {
 import { PaperDraft, PaperReference } from '../types/library';
 import { getPdfRecord } from '../utils/pdfStorage';
 import {
+  buildGoogleTranslateUrl,
+  getDefaultTranslationEngine,
+  isLikelyStaticOnlyHost,
   streamTranslatePdfBlob,
   streamTranslateText,
   translatePaperMeta,
+  TranslationEngine,
 } from '../utils/translator';
 import { triggerTextDownload } from '../utils/bibtexRisParser';
 
@@ -38,9 +43,11 @@ export const PaperTranslatorModal: React.FC<PaperTranslatorModalProps> = ({
   onNotify,
 }) => {
   const [sourceMode, setSourceMode] = useState<SourceMode>('paper');
+  const [engine, setEngine] = useState<TranslationEngine>(() => getDefaultTranslationEngine());
   const [bilingual, setBilingual] = useState(false);
   const [pdfMode, setPdfMode] = useState<'full' | 'summary'>('full');
   const [pasteText, setPasteText] = useState('');
+  const staticOnlyHost = isLikelyStaticOnlyHost();
 
   // PDF source state (attached from IndexedDB or uploaded on the fly)
   const [localPdfBlob, setLocalPdfBlob] = useState<Blob | null>(null);
@@ -156,6 +163,7 @@ export const PaperTranslatorModal: React.FC<PaperTranslatorModalProps> = ({
             true,
             (_chunk, acc) => setOutputText(acc),
             controller.signal,
+            engine,
           );
           if (translated && paper) {
             await onUpdatePaper(paper.id, {
@@ -166,7 +174,7 @@ export const PaperTranslatorModal: React.FC<PaperTranslatorModalProps> = ({
             });
           }
         } else {
-          const res = await translatePaperMeta(paper.title, paper.abstract);
+          const res = await translatePaperMeta(paper.title, paper.abstract, controller.signal, engine);
           setTitleZh(res.translatedTitle);
           setOutputText(res.translatedAbstract || res.translatedTitle);
           await onUpdatePaper(paper.id, {
@@ -188,6 +196,7 @@ export const PaperTranslatorModal: React.FC<PaperTranslatorModalProps> = ({
           pdfMode,
           (_chunk, acc) => setOutputText(acc),
           controller.signal,
+          engine,
         );
         if (translated && paper) {
           await onUpdatePaper(paper.id, {
@@ -210,6 +219,7 @@ export const PaperTranslatorModal: React.FC<PaperTranslatorModalProps> = ({
           bilingual,
           (_chunk, acc) => setOutputText(acc),
           controller.signal,
+          engine,
         );
         onNotify('已完成原文段落繁體中文翻譯');
       }
@@ -290,7 +300,32 @@ export const PaperTranslatorModal: React.FC<PaperTranslatorModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {/* Engine Switcher: Google Translate (default, works everywhere) vs AI Academic */}
+            {!staticOnlyHost && (
+              <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-zinc-800/90 rounded-md">
+                {(
+                  [
+                    ['google', 'Google 翻譯'],
+                    ['ai', 'AI 學術精譯'],
+                  ] as const
+                ).map(([eng, label]) => (
+                  <button
+                    key={eng}
+                    type="button"
+                    onClick={() => setEngine(eng)}
+                    className={`px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                      engine === eng
+                        ? 'bg-white dark:bg-[#191D28] text-[#1E3A8A] dark:text-[#93C5FD] shadow-xs'
+                        : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Source Mode Switcher */}
             <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-zinc-800/90 rounded-md">
               {paper && (
@@ -510,6 +545,23 @@ export const PaperTranslatorModal: React.FC<PaperTranslatorModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={buildGoogleTranslateUrl(
+                    sourceMode === 'paste'
+                      ? pasteText
+                      : paper
+                        ? [paper.title, paper.abstract].filter(Boolean).join('\n\n')
+                        : '',
+                    sourceMode === 'pdf',
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={sourceMode === 'pdf' ? '開啟 Google 翻譯文件頁上傳 PDF' : '將原文帶入 Google 翻譯網頁'}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800 whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>{sourceMode === 'pdf' ? 'Google 文件翻譯' : 'Google 翻譯網頁'}</span>
+                </a>
                 {paper && outputText.trim() && (
                   <button
                     type="button"

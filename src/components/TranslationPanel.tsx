@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   FileText,
   Languages,
   Loader2,
@@ -11,9 +12,13 @@ import {
 import { PaperDraft, PaperReference } from '../types/library';
 import { getPdfRecord } from '../utils/pdfStorage';
 import {
+  buildGoogleTranslateUrl,
+  getDefaultTranslationEngine,
+  isLikelyStaticOnlyHost,
   translateAcademicText,
   translatePaperMeta,
   translatePdfBlob,
+  TranslationEngine,
 } from '../utils/translator';
 import { triggerTextDownload } from '../utils/bibtexRisParser';
 
@@ -37,6 +42,8 @@ export const TranslationPanel: React.FC<TranslationPanelProps> = ({
   const [busyText, setBusyText] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [engine, setEngine] = useState<TranslationEngine>(() => getDefaultTranslationEngine());
+  const staticOnlyHost = isLikelyStaticOnlyHost();
   const [showBilingualMeta, setShowBilingualMeta] = useState(true);
   const [pdfMode, setPdfMode] = useState<'full' | 'summary'>('full');
   const [customSource, setCustomSource] = useState('');
@@ -64,7 +71,7 @@ export const TranslationPanel: React.FC<TranslationPanelProps> = ({
     setBusyMeta(true);
     setErrorMsg(null);
     try {
-      const res = await translatePaperMeta(paper.title, paper.abstract);
+      const res = await translatePaperMeta(paper.title, paper.abstract, undefined, engine);
       await onUpdatePaper(paper.id, {
         translation: {
           ...translation,
@@ -88,7 +95,7 @@ export const TranslationPanel: React.FC<TranslationPanelProps> = ({
       if (!record?.blob) {
         throw new Error('此裝置尚未附加本篇論文的 PDF 檔案，請點選「上傳 PDF 翻譯」。');
       }
-      const translatedText = await translatePdfBlob(record.blob, pdfMode);
+      const translatedText = await translatePdfBlob(record.blob, pdfMode, undefined, engine);
       await onUpdatePaper(paper.id, {
         translation: {
           ...translation,
@@ -109,7 +116,7 @@ export const TranslationPanel: React.FC<TranslationPanelProps> = ({
     setBusyPdf(true);
     setErrorMsg(null);
     try {
-      const translatedText = await translatePdfBlob(file, pdfMode);
+      const translatedText = await translatePdfBlob(file, pdfMode, undefined, engine);
       await onUpdatePaper(paper.id, {
         translation: {
           ...translation,
@@ -131,7 +138,12 @@ export const TranslationPanel: React.FC<TranslationPanelProps> = ({
     setBusyText(true);
     setErrorMsg(null);
     try {
-      const translated = await translateAcademicText(customSource, customBilingual);
+      const translated = await translateAcademicText(
+        customSource,
+        customBilingual,
+        undefined,
+        engine,
+      );
       setCustomResult(translated);
       onNotify('已完成原文段落繁體中文翻譯');
     } catch (err) {
@@ -175,6 +187,45 @@ export const TranslationPanel: React.FC<TranslationPanelProps> = ({
 
   return (
     <div className={compact ? 'space-y-4' : 'space-y-6'}>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        {!staticOnlyHost ? (
+          <div className="inline-flex items-center p-0.5 bg-slate-200/70 dark:bg-zinc-800/80 rounded-md">
+            {(
+              [
+                ['google', 'Google 翻譯'],
+                ['ai', 'AI 學術精譯'],
+              ] as const
+            ).map(([eng, label]) => (
+              <button
+                key={eng}
+                type="button"
+                onClick={() => setEngine(eng)}
+                className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+                  engine === eng
+                    ? 'bg-white dark:bg-[#191D28] text-[#1E3A8A] dark:text-[#93C5FD] shadow-xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+            引擎：Google 翻譯（繁體中文）
+          </span>
+        )}
+        <a
+          href={buildGoogleTranslateUrl([paper.title, paper.abstract].filter(Boolean).join('\n\n'))}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E3A8A] dark:text-[#93C5FD] hover:underline whitespace-nowrap"
+        >
+          <ExternalLink className="w-3 h-3" />
+          <span>Google 翻譯網頁</span>
+        </a>
+      </div>
+
       {errorMsg && (
         <div className="p-3 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
           {errorMsg}
