@@ -2,7 +2,7 @@
 
 一套專為研究者打造的**類 EndNote 網頁版學術文獻管理系統**，整合期刊書目擷取、本機 PDF 收藏閱讀、多格式引用排版與雲端跨裝置同步。
 
-**線上網頁版（GitHub Pages）**：[`https://endpapper.github.io/Endpapper/`](https://endpapper.github.io/Endpapper/)
+**線上網頁版（GitHub Pages）**：[`https://marcos-6031.github.io/Endpaper/`](https://marcos-6031.github.io/Endpaper/)
 
 ---
 
@@ -45,14 +45,14 @@ npm run build
 2. 開啟儲存庫的 **Settings → Pages**。
 3. 在 **Build and deployment → Source** 選擇 **GitHub Actions**（請勿選擇 *Deploy from a branch*，否則會只顯示本頁 README）。
 4. 等待 **Actions** 分頁中的 *Deploy FolioNote to GitHub Pages* 執行完成，即可透過以下網址開啟完整介面：
-   `https://endpapper.github.io/Endpapper/`
+   `https://marcos-6031.github.io/Endpaper/`
 
 ### 在 GitHub Pages 啟用 Google 雲端同步（選用）
 
 若希望在 GitHub Pages 網址上使用 Google 登入與雲端資料庫同步，請前往 **Firebase Console → Authentication → Settings → Authorized domains** 新增：
 
 ```text
-endpapper.github.io
+marcos-6031.github.io
 ```
 
 未新增前，網頁版仍可於本機瀏覽器模式正常收藏論文、匯入 PDF 與匯出引用格式。

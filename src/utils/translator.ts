@@ -277,16 +277,22 @@ async function extractPdfPagesInBrowser(
   maxPages: number,
   signal?: AbortSignal,
 ): Promise<Array<{ pageNum: number; text: string }>> {
-  const [pdfjs, workerMod] = await Promise.all([
-    import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+  const [pdfjs, pdfWorker] = await Promise.all([
+    import('pdfjs-dist/legacy/build/pdf.mjs'),
+    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs'),
   ]);
-  pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
+  // Attach WorkerMessageHandler directly so pdf.js uses the bundled JS chunk
+  // instead of dynamically importing an external .mjs worker file (which Safari
+  // rejects on GitHub Pages due to .mjs MIME-type handling).
+  (globalThis as unknown as { pdfjsWorker?: unknown }).pdfjsWorker = pdfWorker;
 
   const buffer = await blob.arrayBuffer();
   throwIfAborted(signal);
 
-  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer) });
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+    useSystemFonts: true,
+  });
   const pdfDoc = await loadingTask.promise;
   const totalPages = Math.min(pdfDoc.numPages, maxPages);
   const pages: Array<{ pageNum: number; text: string }> = [];
