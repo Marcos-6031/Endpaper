@@ -1,5 +1,13 @@
 import { FirebaseApp, initializeApp } from 'firebase/app';
-import { Auth, getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  Auth,
+  getAuth,
+  getRedirectResult,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+} from 'firebase/auth';
 import { doc, Firestore, getDocFromServer, getFirestore } from 'firebase/firestore';
 
 interface FirebaseAppletConfig {
@@ -46,6 +54,7 @@ if (firebaseConfig) {
 }
 
 export const isFirebaseConfigured = Boolean(app && dbInstance && authInstance);
+export const firebaseProjectId = firebaseConfig?.projectId || '';
 export const db = dbInstance;
 export const auth = authInstance;
 
@@ -108,7 +117,24 @@ export async function signInWithGoogle() {
   if (!auth) {
     throw new Error('Firebase 尚未設定，無法使用雲端登入。');
   }
-  return signInWithPopup(auth, googleProvider);
+  try {
+    return await signInWithPopup(auth, googleProvider);
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function completeGoogleRedirectSignIn() {
+  if (!auth) return null;
+  return getRedirectResult(auth);
 }
 
 export async function signOutAccount() {

@@ -116,7 +116,51 @@ async function fetchWithSignalTimeout(
   }
 }
 
-async function translateViaGooglePublic(
+function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function batchParagraphs(paragraphs: string[], maxChars: number): string[] {
+  const batches: string[] = [];
+  let current = '';
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) continue;
+    if (trimmed.length > maxChars) {
+      if (current) {
+        batches.push(current);
+        current = '';
+      }
+      batches.push(...splitIntoChunks(trimmed, maxChars));
+      continue;
+    }
+    const next = current ? `${current}\n\n${trimmed}` : trimmed;
+    if (next.length > maxChars) {
+      if (current) batches.push(current);
+      current = trimmed;
+    } else {
+      current = next;
+    }
+  }
+  if (current) batches.push(current);
+  return batches;
+}
+
+async function translateViaGoogleGtx(
   chunk: string,
   signal?: AbortSignal,
 ): Promise<string> {
@@ -128,24 +172,73 @@ async function translateViaGooglePublic(
     q: chunk,
   });
   const url = `https://translate.googleapis.com/translate_a/single?${params.toString()}`;
-  const res = await fetchWithSignalTimeout(url, 8000, signal);
+  const res = await fetchWithSignalTimeout(url, 9000, signal);
+  if (res.status === 429) {
+    throw new Error('RATE_LIMIT_429');
+  }
   if (!res.ok) {
-    throw new Error(`Google Translate HTTP ${res.status}`);
+    throw new Error(`Google GTX HTTP ${res.status}`);
   }
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('json') && !ct.includes('javascript')) {
-    throw new Error('Google Translate unexpected content-type');
+    throw new Error('Google GTX unexpected content-type');
   }
   const data = (await res.json()) as unknown;
   if (!Array.isArray(data) || !Array.isArray(data[0])) {
-    throw new Error('Google Translate invalid payload');
+    throw new Error('Google GTX invalid payload');
   }
   const segments = data[0] as Array<unknown>;
   const translated = segments
     .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
     .join('');
   if (!translated.trim()) {
-    throw new Error('Google Translate returned empty text');
+    throw new Error('Google GTX returned empty text');
+  }
+  return translated.trim();
+}
+
+async function translateViaGoogleClients5(
+  chunk: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const params = new URLSearchParams({
+    client: 'dict-chrome-ex',
+    sl: 'auto',
+    tl: 'zh-TW',
+    q: chunk,
+  });
+  const url = `https://clients5.google.com/translate_a/t?${params.toString()}`;
+  const res = await fetchWithSignalTimeout(url, 9000, signal);
+  if (res.status === 429) {
+    throw new Error('RATE_LIMIT_429');
+  }
+  if (!res.ok) {
+    throw new Error(`Google Clients5 HTTP ${res.status}`);
+  }
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('json') && !ct.includes('javascript')) {
+    throw new Error('Google Clients5 unexpected content-type');
+  }
+  const data = (await res.json()) as unknown;
+  let translated = '';
+  if (Array.isArray(data)) {
+    if (typeof data[0] === 'string') {
+      translated = data[0];
+    } else if (Array.isArray(data[0]) && typeof data[0][0] === 'string') {
+      translated = data[0][0];
+    }
+  } else if (
+    data &&
+    typeof data === 'object' &&
+    'sentences' in data &&
+    Array.isArray((data as { sentences?: unknown }).sentences)
+  ) {
+    translated = ((data as { sentences: Array<{ trans?: string }> }).sentences || [])
+      .map((s) => s.trans || '')
+      .join('');
+  }
+  if (!translated.trim()) {
+    throw new Error('Google Clients5 returned empty text');
   }
   return translated.trim();
 }
@@ -158,14 +251,19 @@ async function translateViaMyMemory(
   const srcLang = detectSourceLangForMyMemory(chunk);
   const parts: string[] = [];
 
-  for (const sub of subChunks) {
+  for (let i = 0; i < subChunks.length; i++) {
     throwIfAborted(signal);
+    if (i > 0) await sleepWithSignal(350, signal);
+    const sub = subChunks[i];
     const params = new URLSearchParams({
       q: sub,
       langpair: `${srcLang}|zh-TW`,
     });
     const url = `https://api.mymemory.translated.net/get?${params.toString()}`;
     const res = await fetchWithSignalTimeout(url, 10000, signal);
+    if (res.status === 429) {
+      throw new Error('RATE_LIMIT_429');
+    }
     if (!res.ok) {
       throw new Error(`MyMemory HTTP ${res.status}`);
     }
@@ -174,62 +272,103 @@ async function translateViaMyMemory(
       responseData?: { translatedText?: string };
       quotaFinished?: boolean;
     };
-    if (data.quotaFinished) {
-      throw new Error('免費公開翻譯端點今日額度已滿，請稍後再試或改於 AI Studio 伺服器環境執行。');
+    if (data.quotaFinished || String(data.responseStatus) === '429') {
+      throw new Error('RATE_LIMIT_429');
     }
     const out = data.responseData?.translatedText?.trim();
-    if (!out) {
-      throw new Error('翻譯服務未回傳有效譯文');
+    if (!out || out.includes('MYMEMORY WARNING')) {
+      throw new Error('RATE_LIMIT_429');
     }
     parts.push(out);
   }
   return parts.join(' ');
 }
 
-let preferMyMemory = false;
+type BrowserProviderId = 'googleGtx' | 'googleClients5' | 'myMemory';
+const providerCooldownUntil: Record<BrowserProviderId, number> = {
+  googleGtx: 0,
+  googleClients5: 0,
+  myMemory: 0,
+};
+const browserTranslationCache = new Map<string, string>();
+let lastBrowserTranslateAt = 0;
 
 async function translateChunkInBrowser(
   chunk: string,
   signal?: AbortSignal,
 ): Promise<string> {
   throwIfAborted(signal);
-  if (!chunk.trim()) return '';
+  const trimmed = chunk.trim();
+  if (!trimmed) return '';
 
-  if (!preferMyMemory) {
+  const cached = browserTranslationCache.get(trimmed);
+  if (cached) return cached;
+
+  // Polite spacing to prevent burst 429 throttling on public translation endpoints
+  const elapsed = Date.now() - lastBrowserTranslateAt;
+  if (elapsed < 220) {
+    await sleepWithSignal(220 - elapsed, signal);
+  }
+
+  const providers: Array<{
+    id: BrowserProviderId;
+    run: (text: string, sig?: AbortSignal) => Promise<string>;
+  }> = [
+    { id: 'googleGtx', run: translateViaGoogleGtx },
+    { id: 'googleClients5', run: translateViaGoogleClients5 },
+    { id: 'myMemory', run: translateViaMyMemory },
+  ];
+
+  const now = Date.now();
+  // Try active (non-cooled-down) providers first, then fall back to any cooled-down ones
+  const ordered = [
+    ...providers.filter((p) => providerCooldownUntil[p.id] <= now),
+    ...providers.filter((p) => providerCooldownUntil[p.id] > now),
+  ];
+
+  let sawRateLimit = false;
+  let lastErr: unknown;
+
+  for (const provider of ordered) {
+    throwIfAborted(signal);
     try {
-      return await translateViaGooglePublic(chunk, signal);
+      lastBrowserTranslateAt = Date.now();
+      const result = await provider.run(trimmed, signal);
+      providerCooldownUntil[provider.id] = 0;
+      if (browserTranslationCache.size > 300) {
+        const firstKey = browserTranslationCache.keys().next().value;
+        if (firstKey) browserTranslationCache.delete(firstKey);
+      }
+      browserTranslationCache.set(trimmed, result);
+      return result;
     } catch (err) {
       if (isAbortError(err) && signal?.aborted) throw err;
-      // Fall back to MyMemory for this and subsequent chunks in the session
-      preferMyMemory = true;
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('RATE_LIMIT_429') || msg.includes('429')) {
+        sawRateLimit = true;
+        providerCooldownUntil[provider.id] = Date.now() + 60_000;
+      } else {
+        providerCooldownUntil[provider.id] = Date.now() + 25_000;
+      }
     }
   }
 
-  try {
-    return await translateViaMyMemory(chunk, signal);
-  } catch (err) {
-    if (isAbortError(err) && signal?.aborted) throw err;
-    // One last attempt via Google if MyMemory was preferred earlier
-    if (preferMyMemory) {
-      try {
-        const res = await translateViaGooglePublic(chunk, signal);
-        preferMyMemory = false;
-        return res;
-      } catch {
-        // throw original MyMemory error below
-      }
-    }
-    throw err instanceof Error
-      ? err
-      : new Error('無法連線至線上翻譯服務，請確認網路連線後重試。');
+  if (sawRateLimit) {
+    throw new Error(
+      '免費線上翻譯短時間內請求次數較多而暫時限流，請稍候約 30–60 秒再試，或點選上方「Google 翻譯網頁／Google 文件翻譯」直接使用官方頁面。',
+    );
   }
+  throw lastErr instanceof Error
+    ? new Error('暫時無法連線至線上翻譯服務，請確認網路連線後再試，或點選上方「Google 翻譯網頁」。')
+    : new Error('無法連線至線上翻譯服務，請稍後再試。');
 }
 
 async function translateParagraphInBrowser(
   paragraph: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const chunks = splitIntoChunks(paragraph, 1100);
+  const chunks = splitIntoChunks(paragraph, 1500);
   const results: string[] = [];
   for (const chunk of chunks) {
     throwIfAborted(signal);
@@ -256,17 +395,24 @@ async function streamTranslateTextInBrowser(
   }
 
   let accumulated = '';
-  for (let i = 0; i < paragraphs.length; i++) {
-    throwIfAborted(signal);
-    const para = paragraphs[i];
-    const translated = await translateParagraphInBrowser(para, signal);
-    const block = bilingual
-      ? `${para}\n\n${translated}`
-      : translated;
-    const prefix = i > 0 ? '\n\n' : '';
-    const piece = `${prefix}${block}`;
-    accumulated += piece;
-    onDelta(piece, accumulated);
+  if (bilingual) {
+    for (let i = 0; i < paragraphs.length; i++) {
+      throwIfAborted(signal);
+      const para = paragraphs[i];
+      const translated = await translateParagraphInBrowser(para, signal);
+      const piece = `${i > 0 ? '\n\n' : ''}${para}\n\n${translated}`;
+      accumulated += piece;
+      onDelta(piece, accumulated);
+    }
+  } else {
+    const batches = batchParagraphs(paragraphs, 1500);
+    for (let i = 0; i < batches.length; i++) {
+      throwIfAborted(signal);
+      const translated = await translateChunkInBrowser(batches[i], signal);
+      const piece = `${i > 0 ? '\n\n' : ''}${translated}`;
+      accumulated += piece;
+      onDelta(piece, accumulated);
+    }
   }
 
   return accumulated.trim();
@@ -344,34 +490,57 @@ async function streamTranslatePdfInBrowser(
   onDelta: (chunk: string, accumulated: string) => void,
   signal?: AbortSignal,
 ): Promise<string> {
-  const maxPages = mode === 'summary' ? 5 : 20;
+  const maxPages = mode === 'summary' ? 4 : 18;
   const pages = await extractPdfPagesInBrowser(blob, maxPages, signal);
 
   if (pages.length === 0) {
     throw new Error(
-      '此 PDF 為掃描圖片檔，無法直接擷取文字層。請改貼上原文段落，或在 AI Studio 預覽環境使用多模態 PDF 解析翻譯。',
+      '此 PDF 為掃描圖片檔，無法直接擷取文字層。請改貼上原文段落，或點選上方「Google 文件翻譯」直接上傳翻譯。',
     );
   }
 
+  const refHeadingRe = /(?:^|\n)\s*(?:\d+\.?\s*)?(?:References|Bibliography|Literature Cited)\s*(?:\n|$)/i;
   let accumulated = '';
+
   for (let idx = 0; idx < pages.length; idx++) {
     throwIfAborted(signal);
-    const { pageNum, text } = pages[idx];
-    const header = `${idx > 0 ? '\n\n' : ''}## 第 ${pageNum} 頁\n\n`;
-    accumulated += header;
-    onDelta(header, accumulated);
+    const { pageNum } = pages[idx];
+    let pageText = pages[idx].text;
+    let reachedReferences = false;
 
-    const paragraphs = text
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter((p) => p.length > 3);
+    if (pageNum >= 2) {
+      const refMatch = refHeadingRe.exec(pageText);
+      if (refMatch && typeof refMatch.index === 'number') {
+        pageText = pageText.slice(0, refMatch.index).trim();
+        reachedReferences = true;
+      }
+    }
 
-    for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
-      throwIfAborted(signal);
-      const zh = await translateParagraphInBrowser(paragraphs[pIdx], signal);
-      const piece = `${pIdx > 0 ? '\n\n' : ''}${zh}`;
-      accumulated += piece;
-      onDelta(piece, accumulated);
+    if (pageText.length > 10) {
+      const header = `${accumulated ? '\n\n' : ''}## 第 ${pageNum} 頁\n\n`;
+      accumulated += header;
+      onDelta(header, accumulated);
+
+      const paragraphs = pageText
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter((p) => p.length > 3);
+      const batches = batchParagraphs(paragraphs, 1500);
+
+      for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+        throwIfAborted(signal);
+        const zh = await translateChunkInBrowser(batches[bIdx], signal);
+        const piece = `${bIdx > 0 ? '\n\n' : ''}${zh}`;
+        accumulated += piece;
+        onDelta(piece, accumulated);
+      }
+    }
+
+    if (reachedReferences) {
+      const note = '\n\n---\n（後續為參考文獻清單 References，已自動略過以加快翻譯速度）';
+      accumulated += note;
+      onDelta(note, accumulated);
+      break;
     }
   }
 
@@ -417,10 +586,12 @@ export async function translatePaperMeta(
     }
   }
 
-  const [translatedTitle, translatedAbstract] = await Promise.all([
-    title.trim() ? translateParagraphInBrowser(title.trim(), signal) : Promise.resolve(''),
-    abstract.trim() ? translateParagraphInBrowser(abstract.trim(), signal) : Promise.resolve(''),
-  ]);
+  const translatedTitle = title.trim()
+    ? await translateParagraphInBrowser(title.trim(), signal)
+    : '';
+  const translatedAbstract = abstract.trim()
+    ? await translateParagraphInBrowser(abstract.trim(), signal)
+    : '';
   return { translatedTitle, translatedAbstract };
 }
 

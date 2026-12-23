@@ -17,7 +17,9 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
+  completeGoogleRedirectSignIn,
   db,
+  firebaseProjectId,
   handleFirestoreError,
   isFirebaseConfigured,
   OperationType,
@@ -129,12 +131,21 @@ export function useLibraryData() {
     void refreshStoredPdfIds();
   }, [refreshStoredPdfIds]);
 
-  // Listen to Firebase Auth state
+  // Listen to Firebase Auth state & resolve any pending redirect sign-in (Safari fallback)
   useEffect(() => {
     if (!auth) {
       setAuthReady(true);
       return;
     }
+    completeGoogleRedirectSignIn().catch((err: unknown) => {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setSyncError(
+          `此網域（${host}）尚未加入 Firebase 授權網域。請至 Firebase Console（專案 ${firebaseProjectId}）→ Authentication → Settings → Authorized domains 新增「${host}」後即可登入。`,
+        );
+      }
+    });
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setAuthReady(true);
@@ -659,8 +670,22 @@ export function useLibraryData() {
       await signInWithGoogle();
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        setSyncError('Google 登入失敗，請稍後再試或檢查彈出視窗權限。');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setSyncError(
+          `此網域（${host}）尚未加入 Firebase 授權網域。請至 Firebase Console（專案 ${firebaseProjectId}）→ Authentication → Settings → Authorized domains 新增「${host}」後再重新登入。`,
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setSyncError('網路連線異常，無法連接 Google 登入服務，請檢查網路或關閉廣告阻擋器後重試。');
+      } else if (code === 'auth/operation-not-allowed') {
+        setSyncError('Firebase 尚未啟用 Google 登入提供者，請於 Firebase Console → Authentication → Sign-in method 啟用 Google。');
+      } else {
+        setSyncError(
+          `Google 登入失敗（${code || '未知錯誤'}），請稍後再試或檢查 Safari 彈出視窗與跨網站追蹤設定。`,
+        );
       }
     } finally {
       setAuthBusy(false);
